@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
+#include <Update.h>
 
 #include <OneWire.h>
 #include <DallasTemperature.h>
@@ -15,7 +16,11 @@
 #include <RTClib.h>
 
 #include <UniversalTelegramBot.h>
-#include "SensorFrame.h"
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/semphr.h>
+
+SemaphoreHandle_t sensorMutex = NULL;
 
 #define PZEM_RX_PIN 16
 #define PZEM_TX_PIN 17
@@ -132,6 +137,7 @@ static inline bool envControlEnabled();
 static inline bool humControlEnabled();
 
 static SensorFrame readSensorFrame() {
+  if (sensorMutex) xSemaphoreTake(sensorMutex, portMAX_DELAY);
   SensorFrame s;
   if (feat_ds && dallas) {
     dallas->requestTemperatures();
@@ -190,6 +196,7 @@ static SensorFrame readSensorFrame() {
     s.current = NAN;
     s.pwr = NAN;
   }
+  if (sensorMutex) xSemaphoreGive(sensorMutex);
   return s;
 }
 
@@ -543,17 +550,6 @@ static void initTask() {
   }
 }
 
-void setup() {
-  initBootServices();
-  loadPersistentConfig();
-  initWaitMs = (unsigned long)wait_minutes * 60000UL;
-  initMeasureMs = PROBE_ON_MS;
-  initPinsAndSensors();
-  initWiFiStack();
-  initWebServerRoutes();
-  initCloudTimers();
-}
-
 static void apTimeoutTask() {
   static bool apTurnedOff = false;
   if (apTurnedOff) return;
@@ -565,22 +561,62 @@ static void apTimeoutTask() {
   }
 }
 
-void loop() {
-  server.handleClient();
-  wifiAutoReconnect();
-  cloudSyncTask();
-
-  initTask();
-
-  telegramPoll();
-  telegramAlertTask();
-  apTimeoutTask();
-
-  if (chargeState != lastChargeState) {
-    lastChargeState = chargeState;
+// FreeRTOS Task 1: Control & Safety (Core 1, High Priority)
+static void taskControl(void *pvParameters) {
+  (void)pvParameters;
+  for (;;) {
+    initTask();
+    handleButtonsTask();
+    chargingControlTask();
+    vTaskDelay(pdMS_TO_TICKS(50));
   }
-  lcdTask();
+}
 
-  handleButtonsTask();
-  chargingControlTask();
+// FreeRTOS Task 2: Network, Cloud & Telegram (Core 0, Low Priority)
+static void taskNetwork(void *pvParameters) {
+  (void)pvParameters;
+  for (;;) {
+    wifiAutoReconnect();
+    cloudSyncTask();
+    telegramPoll();
+    telegramAlertTask();
+    apTimeoutTask();
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+}
+
+// FreeRTOS Task 3: LCD UI Display (Core 1, Low Priority)
+static void taskLcd(void *pvParameters) {
+  (void)pvParameters;
+  for (;;) {
+    if (chargeState != lastChargeState) {
+      lastChargeState = chargeState;
+    }
+    lcdTask();
+    vTaskDelay(pdMS_TO_TICKS(200));
+  }
+}
+
+void setup() {
+  sensorMutex = xSemaphoreCreateMutex();
+
+  initBootServices();
+  loadPersistentConfig();
+  initWaitMs = (unsigned long)wait_minutes * 60000UL;
+  initMeasureMs = PROBE_ON_MS;
+  initPinsAndSensors();
+  initWiFiStack();
+  initWebServerRoutes();
+  initCloudTimers();
+
+  // Create FreeRTOS pinned tasks
+  xTaskCreatePinnedToCore(taskControl, "taskControl", 4096, NULL, 3, NULL, 1);
+  xTaskCreatePinnedToCore(taskNetwork, "taskNetwork", 8192, NULL, 1, NULL, 0);
+  xTaskCreatePinnedToCore(taskLcd,     "taskLcd",     3072, NULL, 1, NULL, 1);
+}
+
+void loop() {
+  // Webserver handling in main Arduino loop (Core 1)
+  server.handleClient();
+  vTaskDelay(pdMS_TO_TICKS(10));
 }

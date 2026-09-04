@@ -16,6 +16,8 @@
 #include <RTClib.h>
 
 #include <UniversalTelegramBot.h>
+#include "SensorFrame.h"
+
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/semphr.h>
@@ -144,8 +146,6 @@ static SensorFrame readSensorFrame() {
     s.tds = dallas->getTempCByIndex(0);
     s.dsOk = validTempDS(s.tds);
     if (!s.dsOk) {
-      feat_ds = false;
-      prefs.putBool("feat_ds", false);
       s.tds = NAN;
     }
   } else {
@@ -157,8 +157,6 @@ static SensorFrame readSensorFrame() {
     s.tmlx = mlx.readObjectTempC();
     s.mlxOk = validTempMLX(s.tmlx);
     if (!s.mlxOk) {
-      feat_mlx = false;
-      prefs.putBool("feat_mlx", false);
       s.tmlx = NAN;
     }
   } else {
@@ -170,8 +168,6 @@ static SensorFrame readSensorFrame() {
     s.tenv = dht->readTemperature();
     s.hum = dht->readHumidity();
     if (isnan(s.tenv) || isnan(s.hum)) {
-      feat_dht = false;
-      prefs.putBool("feat_dht", false);
       s.tenv = NAN;
       s.hum = NAN;
     }
@@ -185,8 +181,6 @@ static SensorFrame readSensorFrame() {
     s.current = pzem->current();
     s.pwr = pzem->power();
     if (isnan(s.voltage) || isnan(s.current) || isnan(s.pwr)) {
-      feat_pzem = false;
-      prefs.putBool("feat_pzem", false);
       s.voltage = NAN;
       s.current = NAN;
       s.pwr = NAN;

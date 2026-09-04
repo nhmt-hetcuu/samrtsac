@@ -60,10 +60,6 @@ static void initWiFiStack() {
 }
 
 static bool checkWebAuth() {
-  if (WiFi.status() == WL_CONNECTED && server.client().localIP() == WiFi.localIP()) {
-    server.send(403, "text/plain", "Forbidden: Access only allowed via AP WiFi");
-    return false;
-  }
   const char* pass = (cfg_pass[0] != '\0') ? cfg_pass : ap_pass;
   if (pass[0] != '\0') {
     if (!server.authenticate("admin", pass)) {

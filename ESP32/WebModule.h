@@ -125,7 +125,7 @@ updateUI();
 </html>
 )rawliteral";
 
-#define CFG_BUF_SZ 10400
+#define CFG_BUF_SZ 16384
 char cfgPageBuf[CFG_BUF_SZ];
 
 static void buildConfigPage() {
@@ -335,7 +335,7 @@ hr{border:none;border-top:1px dashed var(--line);margin:12px 0}
         <p class="desc">Chon file firmware .bin de cap nhat qua mang</p>
         <div class="field" style="margin-top:10px">
           <input type="file" id="ota_file" accept=".bin" style="margin-bottom:10px">
-          <button type="button" onclick="uploadOTA()">Cap nhat Firmware</button>
+          <button type="button" class="alt" onclick="uploadOTA()">Cap nhat Firmware</button>
           <div id="ota_prg" style="margin-top:10px;font-weight:700"></div>
         </div>
       </section>
@@ -361,8 +361,9 @@ function showTab(secId, btn) {
   for (var i = 0; i < btns.length; i++) {
     btns[i].classList.remove('active');
   }
-  document.getElementById(secId).style.display = 'block';
-  btn.classList.add('active');
+  var target = document.getElementById(secId);
+  if (target) target.style.display = 'block';
+  if (btn) btn.classList.add('active');
 }
 function uploadOTA() {
   var f = document.getElementById('ota_file').files[0];
